@@ -80,9 +80,9 @@ async function cameraList(){
 }
 function chooseCamera(cams){
  const chosen=$("cameraSelect").value;
- if(chosen&&cams.some(c=>c.deviceId===chosen))return {deviceId:{exact:chosen}};
+ if(chosen&&cams.some(c=>c.deviceId===chosen))return chosen;
  const builtIn=isTablet?cams.find(c=>/back|rear|environment/i.test(c.label)&&!/ultra|telephoto/i.test(c.label)):cams.find(c=>/facetime|built.in|integrated|internal/i.test(c.label)&&!/continuity|iphone/i.test(c.label));
- return builtIn?{deviceId:{exact:builtIn.deviceId}}:{facingMode:{ideal:isTablet?"environment":"user"}};
+ return builtIn?builtIn.deviceId:{facingMode:isTablet?"environment":"user"};
 }
 async function releaseCamera(){
  clearTimeout(cameraIdleTimer);clearTimeout(cameraCheckTimer);cameraIdleTimer=null;
@@ -104,9 +104,9 @@ function verifyVideo(current,attempt=0,brightFrames=0){
    try{const canvas=document.createElement("canvas");canvas.width=32;canvas.height=24;const cx=canvas.getContext("2d",{willReadFrequently:true});cx.drawImage(video,0,0,32,24);const pixels=cx.getImageData(0,0,32,24).data;let light=0;for(let i=0;i<pixels.length;i+=4){if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>12)light++}usable=light>8}catch(e){usable=true}
   }
  }
- if(usable){cameraMessage("Camera ready");return}
+ if(usable){const track=video?.srcObject?.getVideoTracks?.()[0];cameraMessage("Camera ready"+(track?.label?" — "+track.label:""));return}
  if(attempt<7){cameraCheckTimer=setTimeout(()=>verifyVideo(current,attempt+1),700);return}
- cameraMessage("Camera feed is dark or not displaying. Check the selected camera, then tap Restart Camera. Manual ID still works.");
+ const track=video?.srcObject?.getVideoTracks?.()[0];cameraMessage("Camera feed is dark or not displaying"+(track?.label?" ("+track.label+")":"")+". Select another camera and tap Restart Camera. Manual ID still works.");
 }
 async function startCamera(){
  if(cameraChanging)return;cameraChanging=true;stopRequested=false;primeAudio();$("cameraBtn").disabled=true;$("cameraSelect").disabled=true;
@@ -121,7 +121,7 @@ async function startCamera(){
   await current.start(chooseCamera(cams),{fps:15,qrbox:(w,h)=>({width:Math.floor(w*.9),height:Math.min(190,Math.floor(h*.62))})},decoded=>punch(decoded,"CAMERA_SCAN"),()=>{});
   if(stopRequested||document.hidden){await releaseCamera();cameraMessage("Camera paused — tap Start Camera to resume");return}
   await cameraList().catch(()=>[]);cameraButton(true);cameraMessage("Checking camera video…");verifyVideo(current);resetCameraIdle();
- }catch(e){console.warn("Camera start:",e);await releaseCamera();cameraMessage("Camera could not start. Close other camera apps, allow Safari camera access, then try again. Manual ID still works.")}
+ }catch(e){console.warn("Camera start:",e);await releaseCamera();await cameraList().catch(()=>[]);const detail=e?.message||String(e);cameraMessage("Camera could not start: "+detail+". Select the built-in camera, or check Safari camera permissions. Manual ID still works.")}
  finally{cameraChanging=false;$("cameraBtn").disabled=false;$("cameraSelect").disabled=false}
 }
 $("cameraBtn").addEventListener("click",startCamera);
